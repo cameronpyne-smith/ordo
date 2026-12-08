@@ -196,6 +196,26 @@ With no `[ollama]` model configured, or with ollama down, every command works
 exactly as before and rows simply stay as they were typed. Tasks missed while
 it was down are picked up the next time the daemon starts.
 
+### A local model instead of ollama
+
+```toml
+[enrich]
+model = "/var/lib/ordo/enrich-model"
+```
+
+With `[enrich] model` set, the daemon reads tasks itself with a small model
+loaded from that directory (`config.json` and `model.safetensors`) and does
+not call ollama. It runs on the processor in about 20 milliseconds a task and
+needs no GPU. Remove the line to go back to ollama; if the directory does not
+load, the daemon says so and uses ollama.
+
+The model marks which words give the due date, the start date or the
+schedule, and rules turn those words into a date or a recurrence rule. Words
+the rules cannot turn into either are left in the title and the field stays
+empty: "before the audit" names no date, and "3x a week" is a schedule the
+recurrence grammar has no form for. It reads the title only, not the notes,
+and a time of day in a date phrase is dropped along with the phrase.
+
 ## Notes in mnemo
 
 A task links to a note when something remains after the task is finished.
@@ -663,7 +683,9 @@ rewrites it.
 |---|---|
 | `internal/store` | SQLite, the task model, validation, ordering, backups |
 | `internal/recur` | The recurrence grammar and next-due arithmetic |
-| `internal/ollama` | The client for the box's local model |
+| `internal/ollama` | The client for the box's ollama model |
+| `internal/tagger` | The small model that marks date and schedule words, run in Go |
+| `internal/when` | Rules that turn a marked phrase into a date or a recurrence rule |
 | `internal/enrich` | The background worker that reads new tasks |
 | `internal/mnemo` | The read-only vault client |
 | `internal/calendar` | The read-only ICS feed reader |

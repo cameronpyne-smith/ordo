@@ -33,11 +33,32 @@ const attempts = 3
 
 var backoff = []time.Duration{2 * time.Second, 15 * time.Second}
 
-type Worker struct {
-	store *store.Store
+type Reader interface {
+	Read(ctx context.Context, t *store.Task) (store.Inference, error)
+}
+
+type chat struct {
 	model Model
 	log   *slog.Logger
-	queue chan int64
+}
+
+func (c chat) Read(ctx context.Context, t *store.Task) (store.Inference, error) {
+	raw, err := c.model.Chat(ctx, systemPrompt, taskPrompt(t), Schema)
+	if err != nil {
+		return store.Inference{}, err
+	}
+	var e extraction
+	if err := json.Unmarshal(raw, &e); err != nil {
+		return store.Inference{}, fmt.Errorf("task %d: model answered %s: %w", t.ID, raw, err)
+	}
+	return e.inference(c.log, t), nil
+}
+
+type Worker struct {
+	store  *store.Store
+	reader Reader
+	log    *slog.Logger
+	queue  chan int64
 
 	// OnEnriched, when set, is told each time a task's fields change under
 	// it. The plan depends on those fields, so whatever shows the plan
@@ -46,7 +67,11 @@ type Worker struct {
 }
 
 func New(st *store.Store, model Model, log *slog.Logger) *Worker {
-	return &Worker{store: st, model: model, log: log, queue: make(chan int64, queueDepth)}
+	return NewWith(st, chat{model: model, log: log}, log)
+}
+
+func NewWith(st *store.Store, reader Reader, log *slog.Logger) *Worker {
+	return &Worker{store: st, reader: reader, log: log, queue: make(chan int64, queueDepth)}
 }
 
 // Queue asks for a task to be enriched. It never blocks and never fails: a
@@ -115,15 +140,10 @@ func (w *Worker) enrich(ctx context.Context, id int64) error {
 	if t.Status != store.StatusOpen {
 		return nil
 	}
-	raw, err := w.model.Chat(ctx, systemPrompt, taskPrompt(t), Schema)
+	in, err := w.reader.Read(ctx, t)
 	if err != nil {
 		return err
 	}
-	var e extraction
-	if err := json.Unmarshal(raw, &e); err != nil {
-		return fmt.Errorf("task %d: model answered %s: %w", id, raw, err)
-	}
-	in := e.inference(w.log, t)
 	after, err := w.store.Enrich(id, in)
 	if err != nil {
 		return err

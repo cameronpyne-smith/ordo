@@ -21,12 +21,17 @@ type Config struct {
 	BackupDir string   `toml:"backup_dir"`
 	Mnemo     Mnemo    `toml:"mnemo"`
 	Ollama    Ollama   `toml:"ollama"`
+	Enrich    Enrich   `toml:"enrich"`
 	Calendar  Calendar `toml:"calendar"`
 }
 
 type Mnemo struct {
 	URL   string `toml:"url"`
 	Token string `toml:"token"`
+}
+
+type Enrich struct {
+	Model string `toml:"model"`
 }
 
 type Ollama struct {

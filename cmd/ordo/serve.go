@@ -137,6 +137,18 @@ func newServeCmd(configPath *string) *cobra.Command {
 // why it is not running. It returns nil when there is no model configured,
 // which every other part of the daemon is built to tolerate.
 func startEnrichment(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, onEnriched func(int64)) todo.Enqueuer {
+	if cfg.Enrich.Model != "" {
+		local, err := enrich.NewLocal(cfg.Enrich.Model, log)
+		if err == nil {
+			worker := enrich.NewWith(st, local, log)
+			worker.OnEnriched = onEnriched
+			go worker.Run(ctx)
+			log.Info("enrichment ready", "model", cfg.Enrich.Model)
+			worker.Backlog()
+			return worker
+		}
+		log.Error("the local model did not load, falling back to ollama", "model", cfg.Enrich.Model, "error", err)
+	}
 	if cfg.Ollama.URL == "" || cfg.Ollama.Model == "" {
 		log.Warn("enrichment is off — set [ollama] url and model to have tasks read")
 		return nil
